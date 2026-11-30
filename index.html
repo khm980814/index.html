@@ -18,4 +18,173 @@
             font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
             background-color: #090d16;
             background-image:
-                radial-gradient(at 0% 0%,
+                radial-gradient(at 0% 0%, rgba(79, 70, 229, 0.24) 0px, transparent 50%),
+                radial-gradient(at 100% 0%, rgba(168, 85, 247, 0.2) 0px, transparent 50%),
+                radial-gradient(at 50% 100%, rgba(236, 72, 153, 0.14) 0px, transparent 55%);
+            min-height: 100vh;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .glass-panel {
+            background: rgba(17, 24, 39, 0.76);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+        }
+
+        .glass-card-subtle {
+            background: rgba(30, 41, 59, 0.55);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        /* 3D Card Flip Animation */
+        .perspective-1000 {
+            perspective: 1200px;
+        }
+
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            transition: transform 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
+            transform-style: preserve-3d;
+        }
+
+        .card-flipped .card-inner {
+            transform: rotateY(180deg);
+        }
+
+        .card-front, .card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            -webkit-backface-visibility: hidden;
+            backface-visibility: hidden;
+            border-radius: 1rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .card-back {
+            transform: rotateY(180deg);
+        }
+
+        .card-interactive:not(.card-disabled):hover {
+            transform: translateY(-5px) scale(1.02);
+            box-shadow: 0 14px 28px -6px rgba(99, 102, 241, 0.45);
+        }
+
+        .card-interactive:not(.card-disabled):active {
+            transform: scale(0.97);
+        }
+
+        /* KakaoTalk Official Yellow */
+        .btn-kakao {
+            background-color: #FEE500;
+            color: #191919;
+        }
+        .btn-kakao:hover {
+            background-color: #F4DC00;
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.4);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(99, 102, 241, 0.4);
+            border-radius: 9999px;
+        }
+
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5); }
+            50% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+        }
+        .animate-pulse-glow {
+            animation: pulseGlow 2s infinite;
+        }
+
+        @keyframes popIn {
+            0% { opacity: 0; transform: scale(0.92) translateY(8px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-pop-in {
+            animation: popIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="text-slate-100 antialiased flex flex-col justify-between">
+
+    <!-- Top Navigation Header -->
+    <header class="w-full glass-panel border-b border-white/10 sticky top-0 z-30">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 text-white flex items-center justify-center shadow-lg shadow-indigo-500/30 shrink-0">
+                    <i class="fa-solid fa-user-secret text-base"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-base sm:text-lg tracking-tight text-white leading-tight flex items-center gap-2">
+                        시크릿 마니또 뽑기
+                        <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
+                            1~14번
+                        </span>
+                    </h1>
+                    <p class="text-[11px] text-slate-400 font-medium">자기 이름 제외 · 단 1회 선택 · 개인별 맞춤 미션</p>
+                </div>
+            </div>
+
+            <!-- Action Controls -->
+            <div class="flex items-center gap-2">
+                <!-- Prominent KakaoTalk Share Button -->
+                <button type="button" onclick="openKakaoShareModal()" class="btn-kakao px-3.5 py-2 rounded-xl font-extrabold text-xs sm:text-sm shadow-lg shadow-yellow-500/20 transition transform active:scale-95 flex items-center gap-1.5">
+                    <i class="fa-solid fa-comment text-sm"></i>
+                    <span>카톡 공유 링크 & 메시지 복사</span>
+                </button>
+
+                <!-- Host Settings / Reset Toggle -->
+                <button type="button" onclick="toggleSetupDrawer()" id="toggleSetupBtn" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-white/10 transition flex items-center gap-1.5" title="명단/미션 수정 또는 기기 잠금 초기화">
+                    <i class="fa-solid fa-sliders"></i>
+                    <span class="hidden sm:inline">설정/초기화</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 w-full max-w-5xl mx-auto px-4 py-5 sm:py-7 space-y-6">
+
+        <!-- ========================================================= -->
+        <!-- COLLAPSIBLE HOST SETTINGS / RESET DRAWER                  -->
+        <!-- ========================================================= -->
+        <section id="setupDrawer" class="hidden max-w-3xl mx-auto animate-pop-in">
+            <div class="glass-panel rounded-3xl shadow-2xl p-5 sm:p-7 border border-indigo-500/30">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <span class="text-xs font-bold text-indigo-400">진행자 전용 설정 및 초기화</span>
+                        <h2 class="text-lg sm:text-xl font-extrabold text-white">참가자(14명) 및 맞춤 미션 관리</h2>
+                    </div>
+                    <button type="button" onclick="toggleSetupDrawer()" class="w-8 h-8 rounded-xl bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                <!-- Device Lock Reset Box -->
+                <div class="mb-5 p-4 rounded-2xl bg-rose-950/35 border border-rose-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="text-xs">
+                        <p class="font-bold text-rose-300">이 기기(브라우저)의 1회 뽑기 잠금 초기화</p>
+                        <p class="text-slate-400 mt-0.5">한 기기에서 여러 명이 번갈아 뽑거나 테스트할 때 잠금을 해제합니다.</p>
+                    </div>
+                    <button type="button" onclick="confirmResetDeviceLock()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shrink-0 transition shadow">
+                        <i class="fa-solid fa-unlock-keyhole mr-1"></i> 이 기기 잠금 해제
+                    </button>
+                </div>
+
+                <!-- Participant + Mission Rows -->
+                <div id="participantRowsContainer" class="space-y-2 mb-5
