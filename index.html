@@ -321,4 +321,345 @@
             <textarea id="shareMessage"
                 readonly
                 rows="6"
-        
+                class="w-full bg-slate-950 rounded-xl p-3 mt-4 text-sm"></textarea>
+
+            <button onclick="copyMessage()"
+                class="btn-kakao w-full rounded-xl py-3 mt-3 font-bold">
+                링크 + 안내 메시지 전체 복사
+            </button>
+
+        </div>
+    </div>
+
+    <!-- 알림 토스트 -->
+    <div id="toast"
+        class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900 border border-white/15 text-white px-5 py-3 rounded-2xl text-sm font-bold shadow-2xl">
+    </div>
+
+    <script>
+        const ADMIN_PIN = "0814";
+        const STORAGE_KEY = "manito_secret_lock_v2";
+
+        const PARTICIPANTS = [
+            { name: "정기명", mission: "기명님이 에스파 노래 한소절 하면 성공" },
+            { name: "홍승진", mission: "아자쓰! 유행어를 말하면 성공 (따라하기안됨)" },
+            { name: "강소은", mission: "소은님에게 외모칭찬듣기 (멋있다, 이쁘다, 귀엽다, 개성있다 등)" },
+            { name: "신나라", mission: "나라님과 둘이 브이하고 사진찍기" },
+            { name: "박유리안나", mission: "안나님이 본인에게 엄지척하면 성공" },
+            { name: "손동환", mission: "동환님이 삼성 야구 응원가 부르면 성공" },
+            { name: "김현도", mission: "현도님이 트와이스 노래 한소절 부르면 성공" },
+            { name: "조재환", mission: "재환님과 하이파이브 하면 성공" },
+            { name: "이태민", mission: "태민님이 코끼리코 3바퀴 돌면 성공" },
+            { name: "김채영", mission: "'야!' 라고 본인에게 말하면 성공" },
+            { name: "장지원", mission: "가위바위보 3판 이기면 성공" },
+            { name: "김건희", mission: "건희님이 줴줴이야 라는 말을 하면 성공 (따라하기안됨)" },
+            { name: "박선홍", mission: "선홍님이 자신의 별명을 지어주고 불러주면 성공" },
+            { name: "박영채", mission: "영채님이 본인의 이름으로 삼행시 하면 성공" }
+        ];
+
+        // 모든 접속자에게 동일한 1~14번 카드 배치가 유지되도록 고정 시드 셔플
+        function getDeck() {
+            const list = [...PARTICIPANTS];
+            let seed = 20260814;
+            for (let i = list.length - 1; i > 0; i--) {
+                seed = (seed * 9301 + 49297) % 233280;
+                const j = Math.floor((seed / 233280) * (i + 1));
+                [list[i], list[j]] = [list[j], list[i]];
+            }
+            return list;
+        }
+
+        const DECK = getDeck();
+
+        // 사파리/크롬 등에서 재선택 방지를 위한 3중 저장소(localStorage + sessionStorage + cookie)
+        function setCookie(name, value, days) {
+            const d = new Date();
+            d.setTime(d.getTime() + (days * 24 * 60 * 60 * 1000));
+            document.cookie = `${name}=${encodeURIComponent(value)};expires=${d.toUTCString()};path=/;SameSite=Lax`;
+        }
+
+        function getCookie(name) {
+            const match = document.cookie.match(new RegExp('(^| )' + name + '=([^;]+)'));
+            return match ? decodeURIComponent(match[2]) : null;
+        }
+
+        function saveLockState(data) {
+            const serialized = JSON.stringify(data);
+            try { localStorage.setItem(STORAGE_KEY, serialized); } catch (e) {}
+            try { sessionStorage.setItem(STORAGE_KEY, serialized); } catch (e) {}
+            try { setCookie(STORAGE_KEY, serialized, 365); } catch (e) {}
+        }
+
+        function loadLockState() {
+            let raw = null;
+            try { raw = localStorage.getItem(STORAGE_KEY); } catch (e) {}
+            if (!raw) {
+                try { raw = sessionStorage.getItem(STORAGE_KEY); } catch (e) {}
+            }
+            if (!raw) {
+                try { raw = getCookie(STORAGE_KEY); } catch (e) {}
+            }
+            if (raw) {
+                try {
+                    const parsed = JSON.parse(raw);
+                    saveLockState(parsed);
+                    return parsed;
+                } catch (e) {}
+            }
+            return { selectedPlayer: null, pickedIndex: null, resultVisible: false };
+        }
+
+        function clearLockState() {
+            try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+            try { sessionStorage.removeItem(STORAGE_KEY); } catch (e) {}
+            try { setCookie(STORAGE_KEY, "", -1); } catch (e) {}
+        }
+
+        let state = loadLockState();
+
+        function showToast(msg) {
+            const toast = document.getElementById("toast");
+            toast.textContent = msg;
+            toast.classList.remove("hidden");
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                toast.classList.add("hidden");
+            }, 2500);
+        }
+
+        function selectPlayer(name) {
+            if (state.pickedIndex !== null) {
+                showToast("이미 뽑기를 완료하여 이름을 변경할 수 없습니다.");
+                return;
+            }
+            state.selectedPlayer = name;
+            renderAll();
+        }
+
+        function pickCard(index) {
+            if (!state.selectedPlayer) {
+                showToast("먼저 STEP 1에서 본인 이름을 선택해주세요!");
+                return;
+            }
+            if (state.pickedIndex !== null) {
+                showToast("이미 번호를 선택하셨습니다. 다른 번호는 볼 수 없습니다.");
+                return;
+            }
+            if (DECK[index].name === state.selectedPlayer) {
+                showToast("본인 이름이 배정된 번호는 선택할 수 없습니다.");
+                return;
+            }
+
+            if (!confirm(`${index + 1}번 카드를 선택하시겠습니까?\n선택 후에는 사파리/크롬에서 새로고침해도 다시 고를 수 없습니다.`)) {
+                return;
+            }
+
+            state.pickedIndex = index;
+            state.resultVisible = true;
+            saveLockState(state);
+
+            if (typeof confetti === "function") {
+                confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 } });
+            }
+
+            renderAll();
+        }
+
+        function toggleResult() {
+            state.resultVisible = !state.resultVisible;
+            renderAll();
+        }
+
+        function hideResult() {
+            state.resultVisible = false;
+            renderAll();
+            showToast("결과 화면을 가렸습니다. 상단 버튼으로 다시 볼 수 있습니다.");
+        }
+
+        function renderAll() {
+            const isLocked = state.pickedIndex !== null;
+
+            // 잠금 배너 처리
+            const lockedBanner = document.getElementById("lockedBanner");
+            if (isLocked) {
+                lockedBanner.classList.remove("hidden");
+                document.getElementById("lockedTitle").textContent =
+                    `${state.selectedPlayer} 님은 [${state.pickedIndex + 1}번] 카드를 선택했습니다.`;
+                document.getElementById("resultToggleButton").textContent =
+                    state.resultVisible ? "내 뽑기 결과 가리기" : "내 뽑기 결과 다시 보기";
+            } else {
+                lockedBanner.classList.add("hidden");
+            }
+
+            // STEP 1 참가자 버튼 렌더링 (PARTICIPANTS의 name 사용)
+            const chipsContainer = document.getElementById("participantChips");
+            chipsContainer.innerHTML = "";
+            PARTICIPANTS.forEach(person => {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                const isSelected = state.selectedPlayer === person.name;
+                btn.textContent = person.name;
+                btn.disabled = isLocked;
+                btn.className = isSelected
+                    ? "py-2.5 px-3 rounded-xl font-extrabold text-sm bg-indigo-600 text-white border border-indigo-400 shadow-lg"
+                    : isLocked
+                        ? "py-2.5 px-3 rounded-xl font-semibold text-sm bg-slate-900/50 text-slate-600 border border-white/5 cursor-not-allowed"
+                        : "py-2.5 px-3 rounded-xl font-semibold text-sm bg-slate-900 hover:bg-slate-800 text-slate-200 border border-white/10 transition";
+                if (!isLocked) {
+                    btn.onclick = () => selectPlayer(person.name);
+                }
+                chipsContainer.appendChild(btn);
+            });
+
+            document.getElementById("selectionStatus").textContent = isLocked
+                ? `${state.selectedPlayer} 님으로 뽑기가 확정되었습니다.`
+                : state.selectedPlayer
+                    ? `현재 선택된 본인 이름: ${state.selectedPlayer} 님 (아래에서 번호 1장을 고르세요)`
+                    : "아래 명단에서 본인을 눌러주세요.";
+
+            // 결과 스포트라이트 렌더링
+            const spotlight = document.getElementById("missionSpotlight");
+            if (isLocked && state.resultVisible) {
+                const target = DECK[state.pickedIndex];
+                spotlight.classList.remove("hidden");
+                document.getElementById("pickedBadge").textContent =
+                    `선택 완료 · ${state.selectedPlayer} 님의 ${state.pickedIndex + 1}번 카드`;
+                document.getElementById("targetName").textContent = `${target.name} 님`;
+                document.getElementById("missionText").textContent = target.mission;
+            } else {
+                spotlight.classList.add("hidden");
+            }
+
+            // STEP 2 안내 문구
+            if (isLocked) {
+                document.getElementById("boardTitle").textContent = "뽑기가 완료되어 모든 카드가 잠겼습니다.";
+                document.getElementById("boardDescription").textContent = "다른 번호는 열람할 수 없으며, 관리자만 리셋할 수 있습니다.";
+            } else if (state.selectedPlayer) {
+                document.getElementById("boardTitle").textContent = `${state.selectedPlayer} 님, 1~14번 중 단 한 장만 선택하세요!`;
+                document.getElementById("boardDescription").textContent = "본인 번호는 자동 제외되며, 한 번 선택하면 절대 변경할 수 없습니다.";
+            } else {
+                document.getElementById("boardTitle").textContent = "먼저 본인 이름을 선택해주세요.";
+                document.getElementById("boardDescription").textContent = "자기 이름을 제외하고 단 한 장만 선택할 수 있습니다.";
+            }
+
+            // STEP 2 카드 그리드 렌더링
+            const grid = document.getElementById("cardsGrid");
+            grid.innerHTML = "";
+
+            DECK.forEach((item, idx) => {
+                const num = idx + 1;
+                const isSelf = state.selectedPlayer && item.name === state.selectedPlayer;
+                const isMyPick = isLocked && idx === state.pickedIndex;
+
+                const wrapper = document.createElement("div");
+                wrapper.className = "perspective h-32";
+
+                if (isMyPick) {
+                    wrapper.innerHTML = `
+                        <div class="card-inner card-flipped">
+                            <div class="card-front bg-slate-800 border border-white/10"></div>
+                            <div class="card-back bg-gradient-to-br from-emerald-500 to-teal-600 text-slate-950 p-2 text-center shadow-lg">
+                                <span class="text-xs font-extrabold opacity-80">${num}번 선택됨</span>
+                                <span class="text-lg font-black mt-1">${item.name}</span>
+                            </div>
+                        </div>
+                    `;
+                } else if (isLocked) {
+                    wrapper.innerHTML = `
+                        <div class="w-full h-full rounded-2xl bg-slate-900/60 border border-white/5 flex flex-col items-center justify-center text-slate-600 cursor-not-allowed">
+                            <i class="fa-solid fa-lock text-sm mb-1"></i>
+                            <span class="text-lg font-extrabold">${num}</span>
+                            <span class="text-[11px] mt-0.5">선택 불가</span>
+                        </div>
+                    `;
+                } else if (isSelf) {
+                    wrapper.innerHTML = `
+                        <div class="w-full h-full rounded-2xl bg-slate-900/80 border border-rose-500/30 flex flex-col items-center justify-center text-rose-400/80 cursor-not-allowed">
+                            <span class="text-lg font-extrabold">${num}</span>
+                            <span class="text-[11px] font-bold mt-1">본인 제외</span>
+                        </div>
+                    `;
+                } else {
+                    wrapper.innerHTML = `
+                        <button type="button" onclick="pickCard(${idx})"
+                            class="card-active w-full h-full rounded-2xl bg-gradient-to-br from-indigo-600/80 to-purple-700/80 border border-indigo-400/30 flex flex-col items-center justify-center text-white transition cursor-pointer">
+                            <span class="text-2xl font-black">${num}</span>
+                            <span class="text-[11px] text-indigo-200 mt-1">터치하여 선택</span>
+                        </button>
+                    `;
+                }
+
+                grid.appendChild(wrapper);
+            });
+        }
+
+        // 관리자 모달 제어
+        function openAdminModal() {
+            document.getElementById("adminPinInput").value = "";
+            document.getElementById("adminModal").classList.remove("hidden");
+            setTimeout(() => document.getElementById("adminPinInput").focus(), 100);
+        }
+
+        function closeAdminModal() {
+            document.getElementById("adminModal").classList.add("hidden");
+        }
+
+        function confirmAdminReset() {
+            const pin = document.getElementById("adminPinInput").value.trim();
+            if (pin !== ADMIN_PIN) {
+                showToast("관리자 비밀번호가 일치하지 않습니다.");
+                document.getElementById("adminPinInput").value = "";
+                return;
+            }
+            clearLockState();
+            state = { selectedPlayer: null, pickedIndex: null, resultVisible: false };
+            closeAdminModal();
+            renderAll();
+            showToast("관리자 인증 완료: 모든 뽑기 기록이 초기화되었습니다.");
+        }
+
+        // 카카오톡 공유 모달
+        function openShare() {
+            const url = window.location.href;
+            document.getElementById("shareUrl").value = url;
+            document.getElementById("shareMessage").value =
+                `[개인 시크릿 미션 뽑기]\n아래 링크에 접속해서 본인 이름을 고른 뒤 1~14번 중 단 1장만 뽑아주세요!\n(한 번 뽑으면 재선택이 불가능합니다)\n\n👉 ${url}`;
+            document.getElementById("shareModal").classList.remove("hidden");
+        }
+
+        function closeShare() {
+            document.getElementById("shareModal").classList.add("hidden");
+        }
+
+        function copyText(text, successMsg) {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(() => showToast(successMsg));
+            } else {
+                const ta = document.createElement("textarea");
+                ta.value = text;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand("copy");
+                document.body.removeChild(ta);
+                showToast(successMsg);
+            }
+        }
+
+        function copyUrl() {
+            copyText(document.getElementById("shareUrl").value, "링크가 복사되었습니다!");
+        }
+
+        function copyMessage() {
+            copyText(document.getElementById("shareMessage").value, "카톡 공유 메시지가 복사되었습니다!");
+        }
+
+        // 브라우저 뒤로가기/페이지 복원(bfcache) 시에도 잠금 상태 즉시 재적용
+        window.addEventListener("pageshow", () => {
+            state = loadLockState();
+            renderAll();
+        });
+
+        renderAll();
+    </script>
+</body>
+</html>
